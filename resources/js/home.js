@@ -1,13 +1,10 @@
 /**
- * Pure Elegance — landing page behaviour.
+ * Pure Elegance — homepage behaviour.
  *
- * Three independent controllers, each a no-op when its markup is absent:
- *   1. Hero carousel  — autoplay, arrows/dots/keyboard/swipe, honest progress bar
- *   2. Scroll reveal  — IntersectionObserver, one-shot
- *   3. Newsletter     — double-submit guard
- *
- * Every animation here runs on transform/opacity only, and everything either
- * stops or is skipped outright under prefers-reduced-motion.
+ *   Hero carousel — the original full-bleed editorial hero: crossfading
+ *   slides, dots, arrows, swipe, keyboard, a progress bar and autoplay that
+ *   pauses on hover / focus / off-screen and never runs under
+ *   prefers-reduced-motion. Product rails and the rest are in app.js.
  */
 
 const prefersReducedMotion = () =>
@@ -184,65 +181,9 @@ function initHeroCarousel() {
     syncPlayState();
 }
 
-/* ------------------------------------------------------------------------
-   2. Scroll reveal
------------------------------------------------------------------------- */
-function initScrollReveal() {
-    const root = document.documentElement;
-    const targets = document.querySelectorAll('.pe-reveal');
-    if (!targets.length) return;
-
-    // No IntersectionObserver (or reduced motion): drop the opt-in attribute so
-    // the CSS never hides anything, and leave the page fully visible.
-    if (!('IntersectionObserver' in window) || prefersReducedMotion()) {
-        root.removeAttribute('data-reveal');
-        return;
-    }
-
-    const observer = new IntersectionObserver((entries) => {
-        /* Liveness is claimed on the first callback, never at construction.
-           An observer that exists but never fires (some embedded and headless
-           renderers never compute intersections) would otherwise leave the whole
-           page sitting at opacity 0 with the template's failsafe disarmed.
-           observe() reports every target's initial state immediately, so one
-           callback is proof the API really works here. */
-        root.setAttribute('data-reveal-active', '');
-
-        entries.forEach((entry) => {
-            if (!entry.isIntersecting) return;
-            entry.target.classList.add('is-in');
-            observer.unobserve(entry.target);
-        });
-    }, { threshold: 0.08, rootMargin: '0px 0px -60px 0px' });
-
-    targets.forEach((el) => observer.observe(el));
-}
-
-/* ------------------------------------------------------------------------
-   3. Newsletter
------------------------------------------------------------------------- */
-function initNewsletter() {
-    const form = document.querySelector('[data-newsletter]');
-    if (!form) return;
-
-    form.addEventListener('submit', () => {
-        const button = form.querySelector('button[type="submit"]');
-        if (!button || button.disabled) return;
-        // Guards the double-tap that would otherwise burn a second request
-        // against the 5/minute throttle on this route.
-        button.disabled = true;
-        button.textContent = 'Subscribing…';
-    });
-}
-
-function boot() {
-    initHeroCarousel();
-    initScrollReveal();
-    initNewsletter();
-}
 
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
+    document.addEventListener('DOMContentLoaded', initHeroCarousel);
 } else {
-    boot();
+    initHeroCarousel();
 }

@@ -1,3 +1,6 @@
+// Make self-hosted fonts part of the Vite manifest so Blade can preload them with Vite::asset().
+import.meta.glob(['../fonts/**']);
+
 import './bootstrap';
 
 // ========================================
@@ -244,6 +247,9 @@ window.toggleWishlist = async function(productId) {
             const btnIcons = document.querySelectorAll(`button[onclick*="toggleWishlist(${productId})"] .material-symbols-outlined`);
             
             btnIcons.forEach(icon => {
+                const btn = icon.closest('button');
+                btn?.classList.toggle('is-active', data.status === 'added');
+                btn?.setAttribute('aria-pressed', data.status === 'added' ? 'true' : 'false');
                 if (data.status === 'added') {
                     icon.textContent = 'favorite';
                     icon.style.color = 'var(--color-error)'; // Fill color
@@ -344,4 +350,188 @@ document.addEventListener('DOMContentLoaded', () => {
     track.addEventListener('scroll', syncArrows, { passive: true });
     window.addEventListener('resize', syncArrows);
     syncArrows();
+});
+
+// ========================================
+// Storefront: rails, mega menus, drawer state, listing filters, product page.
+// Each block is a no-op when its markup is absent.
+// ========================================
+document.addEventListener('DOMContentLoaded', () => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    /* ---- Product rails: arrows page the track, hide at each end. ---- */
+    document.querySelectorAll('[data-rail]').forEach((rail) => {
+        const track = rail.querySelector('[data-rail-track]');
+        const prev = rail.querySelector('[data-rail-prev]');
+        const next = rail.querySelector('[data-rail-next]');
+        if (!track || !prev || !next) return;
+
+        // Centre the arrows on the product images, not the whole card.
+        const media = track.querySelector('.pe-card__media');
+        const placeArrows = () => {
+            if (media) rail.style.setProperty('--rail-media', (media.offsetHeight / 2) + 'px');
+        };
+
+        const sync = () => {
+            const max = track.scrollWidth - track.clientWidth;
+            prev.hidden = track.scrollLeft <= 4;
+            next.hidden = max <= 4 || track.scrollLeft >= max - 4;
+        };
+        const page = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.9, behavior: reduced ? 'auto' : 'smooth' });
+
+        prev.addEventListener('click', () => page(-1));
+        next.addEventListener('click', () => page(1));
+        track.addEventListener('scroll', sync, { passive: true });
+        window.addEventListener('resize', () => { placeArrows(); sync(); });
+        placeArrows();
+        sync();
+    });
+
+    /* ---- Mega menus: Escape closes the open panel until the pointer leaves. ---- */
+    const nav = document.querySelector('.pe-nav');
+    if (nav) {
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || !nav.contains(document.activeElement)) return;
+            nav.classList.add('is-dismissed');
+            document.activeElement.closest('.pe-nav__item')?.querySelector('.pe-nav__link')?.focus();
+        });
+        nav.addEventListener('mouseleave', () => nav.classList.remove('is-dismissed'));
+        nav.addEventListener('focusout', (e) => {
+            if (!nav.contains(e.relatedTarget)) nav.classList.remove('is-dismissed');
+        });
+    }
+
+    /* ---- Drawer: mirror its state on the menu button. ---- */
+    const drawer = document.getElementById('mobile-drawer');
+    const menuBtn = document.getElementById('menu-toggle');
+    if (drawer && menuBtn) {
+        new MutationObserver(() => {
+            menuBtn.setAttribute('aria-expanded', drawer.classList.contains('open') ? 'true' : 'false');
+        }).observe(drawer, { attributes: true, attributeFilter: ['class'] });
+    }
+
+    /* ---- Listing: filters column (hide on desktop, sheet on mobile) + sort. ---- */
+    const listing = document.querySelector('[data-listing]');
+    if (listing) {
+        const filters = listing.querySelector('[data-filters]');
+        const toggle = listing.querySelector('[data-filters-toggle]');
+        const label = listing.querySelector('[data-filters-label]');
+        const scrim = listing.querySelector('.pe-filters__scrim');
+        const desktop = window.matchMedia('(min-width: 1024px)');
+        const KEY = 'pe:filters-hidden';
+
+        const render = () => {
+            if (desktop.matches) {
+                const hidden = localStorage.getItem(KEY) === '1';
+                listing.classList.toggle('filters-hidden', hidden);
+                label.textContent = hidden ? 'Show filters' : 'Hide filters';
+                toggle.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+                filters.classList.remove('is-open');
+                scrim.hidden = true;
+                document.body.style.overflow = '';
+            } else {
+                listing.classList.remove('filters-hidden');
+                const open = filters.classList.contains('is-open');
+                label.textContent = 'Filters';
+                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
+        };
+        const openSheet = (open) => {
+            filters.classList.toggle('is-open', open);
+            scrim.hidden = !open;
+            document.body.style.overflow = open ? 'hidden' : '';
+            render();
+            if (open) filters.querySelector('[data-filters-close]')?.focus();
+            else toggle.focus();
+        };
+
+        toggle.addEventListener('click', () => {
+            if (desktop.matches) {
+                localStorage.setItem(KEY, listing.classList.contains('filters-hidden') ? '0' : '1');
+                render();
+            } else {
+                openSheet(!filters.classList.contains('is-open'));
+            }
+        });
+        listing.querySelectorAll('[data-filters-close]').forEach((el) => el.addEventListener('click', () => openSheet(false)));
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && filters.classList.contains('is-open')) openSheet(false);
+        });
+        desktop.addEventListener('change', render);
+        render();
+
+        listing.querySelector('[data-sort-select]')?.addEventListener('change', (e) => e.target.form.submit());
+    }
+
+    /* ---- Product gallery: thumbs drive the snap track; dots follow it. ---- */
+    document.querySelectorAll('[data-gallery]').forEach((gallery) => {
+        const track = gallery.querySelector('[data-gallery-track]');
+        const thumbs = Array.from(gallery.querySelectorAll('[data-gallery-thumb]'));
+        const dots = Array.from(gallery.querySelectorAll('.pe-gallery__dots span'));
+        if (!track) return;
+
+        const show = (i) => track.scrollTo({ left: i * track.clientWidth, behavior: reduced ? 'auto' : 'smooth' });
+        const mark = (i) => {
+            thumbs.forEach((t, n) => { t.classList.toggle('is-active', n === i); t.setAttribute('aria-selected', n === i ? 'true' : 'false'); });
+            dots.forEach((d, n) => d.classList.toggle('is-active', n === i));
+        };
+        thumbs.forEach((thumb, i) => thumb.addEventListener('click', () => { show(i); mark(i); }));
+
+        let raf = 0;
+        track.addEventListener('scroll', () => {
+            cancelAnimationFrame(raf);
+            raf = requestAnimationFrame(() => mark(Math.round(track.scrollLeft / Math.max(track.clientWidth, 1))));
+        }, { passive: true });
+    });
+
+    /* ---- Size picker: name the chosen size; explain a missing one. ---- */
+    document.querySelectorAll('[data-buy-form]').forEach((form) => {
+        const picker = form.querySelector('[data-size-picker]');
+        if (!picker) return;
+        const current = picker.querySelector('[data-size-current]');
+        const hint = picker.querySelector('[data-size-hint]');
+
+        picker.addEventListener('change', (e) => {
+            if (e.target.name !== 'variant_id') return;
+            current.textContent = e.target.dataset.sizeLabel || e.target.value;
+            picker.classList.remove('is-missing');
+            hint.hidden = true;
+        });
+
+        // The radios are `required`, so the browser blocks the submit; this
+        // replaces its generic bubble with a message beside the sizes.
+        picker.addEventListener('invalid', (e) => {
+            e.preventDefault();
+            picker.classList.add('is-missing');
+            hint.hidden = false;
+            picker.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+        }, true);
+    });
+
+    /* ---- Share: native sheet where available, otherwise copy the link. ---- */
+    document.querySelectorAll('[data-share]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const data = { title: btn.dataset.shareTitle || document.title, url: window.location.href };
+            try {
+                if (navigator.share) {
+                    await navigator.share(data);
+                } else {
+                    await navigator.clipboard.writeText(data.url);
+                    window.showToast?.('Link copied', 'success');
+                }
+            } catch (_) { /* share sheet dismissed */ }
+        });
+    });
+});
+
+// Password fields: one "Show" button reveals the password and its confirmation together.
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-reveal-password]');
+    if (!btn) return;
+    const show = btn.getAttribute('aria-pressed') !== 'true';
+    btn.closest('form')
+        ?.querySelectorAll('input[name="password"], input[name="password_confirmation"]')
+        .forEach((input) => { input.type = show ? 'text' : 'password'; });
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    btn.textContent = show ? 'Hide' : 'Show';
 });

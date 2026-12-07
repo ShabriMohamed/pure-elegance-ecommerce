@@ -30,6 +30,7 @@ class SecurityHeaders
         $scriptSrc  = "script-src 'self' 'unsafe-inline'";
         $styleSrc   = "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.bunny.net";
         $connectSrc = "connect-src 'self'";
+        $fontSrc    = "font-src 'self' data: https://fonts.gstatic.com https://fonts.bunny.net";
 
         // Local dev only: when the Vite dev server is running (`npm run dev`), it serves the
         // HMR client + assets from a cross-origin host and opens an HMR WebSocket — both of
@@ -42,6 +43,8 @@ class SecurityHeaders
                 $wsHost = preg_replace('#^http#i', 'ws', $devHost);
                 $scriptSrc  .= " {$devHost}";
                 $styleSrc   .= " {$devHost}";
+                // Self-hosted fonts in resources/fonts are served by the dev server too.
+                $fontSrc    .= " {$devHost}";
                 $connectSrc .= " {$devHost} {$wsHost}";
             }
         }
@@ -50,7 +53,7 @@ class SecurityHeaders
             "default-src 'self'",
             $scriptSrc,
             $styleSrc,
-            "font-src 'self' data: https://fonts.gstatic.com https://fonts.bunny.net",
+            $fontSrc,
             "img-src 'self' data: https:",
             $connectSrc,
             "object-src 'none'",

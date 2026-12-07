@@ -2728,7 +2728,8 @@ button:disabled, .btn:disabled, .btn.disabled {
 }
 
 /* Belt-and-suspenders: never allow horizontal page scroll */
-html, body { max-width: 100%; overflow-x: hidden; }
+/* clip, not hidden: hidden turns <body> into a scroll container and breaks position: sticky. */
+html, body { max-width: 100%; overflow-x: hidden; overflow-x: clip; }
 
 /* Refined, unobtrusive page scrollbar on desktop */
 @media (min-width: 769px) {

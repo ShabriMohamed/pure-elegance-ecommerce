@@ -23,8 +23,10 @@ class NewsletterController extends Controller
         ]);
 
         if ($validator->fails()) {
+            // Named bag: the form now lives in the site-wide footer, so its errors
+            // must not collide with a login/register form's own `email` error.
             return back()
-                ->withErrors($validator)
+                ->withErrors($validator, 'newsletter')
                 ->withInput()
                 ->withFragment('newsletter');
         }

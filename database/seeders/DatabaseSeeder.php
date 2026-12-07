@@ -62,39 +62,8 @@ class DatabaseSeeder extends Seeder
         $customer->save();
         $customer->assignRole('customer');
 
-        // 3. Create Basic Categories if empty
-        if (Category::count() === 0) {
-            $men = Category::create([
-                'name' => 'Men',
-                'slug' => 'men',
-                'gender' => 'men',
-                'is_active' => true,
-                'sort_order' => 1,
-            ]);
-
-            $women = Category::create([
-                'name' => 'Women',
-                'slug' => 'women',
-                'gender' => 'women',
-                'is_active' => true,
-                'sort_order' => 2,
-            ]);
-
-            $sale = Category::create([
-                'name' => 'Sale',
-                'slug' => 'sale',
-                'gender' => 'unisex',
-                'is_active' => true,
-                'sort_order' => 3,
-                'description' => 'Up to 60% off on selected items',
-            ]);
-
-            // Subcategories
-            Category::create(['name' => 'Clothing', 'slug' => 'men-clothing', 'parent_id' => $men->id, 'gender' => 'men']);
-            Category::create(['name' => 'Footwear', 'slug' => 'men-footwear', 'parent_id' => $men->id, 'gender' => 'men']);
-            Category::create(['name' => 'Clothing', 'slug' => 'women-clothing', 'parent_id' => $women->id, 'gender' => 'women']);
-            Category::create(['name' => 'Bags', 'slug' => 'women-bags', 'parent_id' => $women->id, 'gender' => 'women']);
-        }
+        // 3. Category tree (Men / Women / Sale and their subcategories).
+        $this->call(CategorySeeder::class);
 
         // 4. Create sample products if empty
         if (Product::count() === 0) {
@@ -134,6 +103,8 @@ class DatabaseSeeder extends Seeder
 
         // 5. Site settings, content pages, and demo reviews.
         $this->call([
+            ProductSeeder::class,   // client's branded catalogue from /Products
+            BrandSeeder::class,     // registers every brand used by active products
             SiteSettingSeeder::class,
             PageContentSeeder::class,
             ReviewSeeder::class,

@@ -62,7 +62,12 @@ class CartController extends Controller
 
         $this->cartService->addItem($product, $variant, (int) $validated['quantity']);
 
-        return back()->with('success', 'Product added to cart!');
+        // "Buy it now" on the product page: same add, then straight to checkout.
+        if ($request->boolean('buy_now')) {
+            return redirect()->route('checkout.index');
+        }
+
+        return back()->with('success', 'Added to your bag.');
     }
 
     public function update(Request $request, $itemId)
