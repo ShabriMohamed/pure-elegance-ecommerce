@@ -28,6 +28,14 @@ class AppServiceProvider extends ServiceProvider
             $model::observe(AdminAuditObserver::class);
         }
 
+        // Storefront chrome: header mega-menus and the footer brand directory read
+        // the catalogue tree and brand list (memoised per request in Catalog).
+        View::composer('layouts.app', function ($view) {
+            $view->with('navTree', \App\Support\Catalog::tree());
+            $view->with('navBrands', \App\Support\Catalog::brands());
+            $view->with('navHasSale', \App\Support\Catalog::hasSale());
+        });
+
         // Admin sidebar badge counts — computed once per admin page in a composer
         // instead of inline queries in the Blade layout.
         View::composer('layouts.admin', function ($view) {

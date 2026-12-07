@@ -30,7 +30,7 @@ class ProductRatingTest extends TestCase
         $response = $this->get('/');
 
         $response->assertOk();
-        $response->assertSee('product-rating', false); // rating row markup
+        $response->assertSee('pe-card__rating', false); // rating row markup
         $response->assertSee('(3)');                    // review count
     }
 
@@ -39,7 +39,7 @@ class ProductRatingTest extends TestCase
         $cat = Category::factory()->create();
         Product::factory()->featured()->create(['category_id' => $cat->id]);
 
-        $this->get('/')->assertOk()->assertDontSee('product-rating', false);
+        $this->get('/')->assertOk()->assertDontSee('pe-card__rating', false);
     }
 
     public function test_unapproved_reviews_do_not_count(): void
@@ -55,7 +55,7 @@ class ProductRatingTest extends TestCase
         ]);
 
         // Only unapproved reviews exist → no rating shown.
-        $this->get('/')->assertOk()->assertDontSee('product-rating', false);
+        $this->get('/')->assertOk()->assertDontSee('pe-card__rating', false);
     }
 
     public function test_with_ratings_scope_avoids_n_plus_one_and_exposes_aggregates(): void

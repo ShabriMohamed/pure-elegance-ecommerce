@@ -1,66 +1,84 @@
-{{-- Product Card Component
+{{-- Product card.
     Accepts:
-      $product      - Product model instance
-      $wishlistIds  - (optional) array of product IDs in the user's wishlist
-                      Passed from the controller to avoid N+1 queries.
-    Matches UI: White bg card, product image top, heart icon top-right,
-    product name, price at bottom. Sale items show SALE badge + prices. --}}
-<a href="{{ route('product.show', $product->slug) }}" class="product-card" id="product-card-{{ $product->id }}">
-    <div class="product-img-wrapper">
-        @if($product->is_on_sale)
-            <div class="product-badge" style="background: var(--color-error);">SALE</div>
+      $product      Product model (ideally loaded with ->forCard(): primary image,
+                    rating aggregates and `sizes_count`)
+      $wishlistIds  (optional) product ids in the shopper's wishlist, to avoid N+1
+      $eager        (optional) load the image eagerly (first row above the fold)
+
+    Layout follows the rail/grid pattern: a soft image tile with the discount or
+    NEW flag, then brand, name, price (sale in red with the list price struck)
+    and an availability chip. The whole card is one link (stretched from the
+    name); the wishlist heart is a separate control layered above it. --}}
+@php
+    $inWishlist = isset($wishlistIds)
+        ? in_array($product->id, (array) $wishlistIds)
+        : (Auth::check() && \App\Models\Wishlist::where('user_id', Auth::id())->where('product_id', $product->id)->exists());
+
+    $sizes = $product->sizes_count ?? null;
+    $stock = (int) $product->stock_quantity;
+    $chip = match (true) {
+        $stock <= 0 => ['Sold out', 'muted'],
+        $sizes === 1 => ['Last size', 'alert'],
+        $sizes !== null && $sizes > 1 => [$sizes . ' sizes', ''],
+        $stock <= 3 => ['Only ' . $stock . ' left', 'alert'],
+        default => null,
+    };
+
+    $reviewCount = $product->reviews_count ?? null;
+    $reviewAvg = (float) ($product->reviews_avg ?? 0);
+@endphp
+<article class="pe-card {{ $stock <= 0 ? 'is-sold-out' : '' }}" id="product-card-{{ $product->id }}">
+    <div class="pe-card__media">
+        <img src="{{ $product->primary_image_url }}"
+             alt=""
+             width="600" height="600"
+             loading="{{ ($eager ?? false) ? 'eager' : 'lazy' }}"
+             decoding="async">
+
+        @if($product->discount_percent)
+            <span class="pe-card__flag pe-card__flag--sale">−{{ $product->discount_percent }}%</span>
         @elseif($product->is_new_arrival)
-            <div class="product-badge" style="background: var(--color-rich-black);">NEW</div>
+            <span class="pe-card__flag">New</span>
         @endif
 
-        <img src="{{ $product->primary_image_url }}"
-             alt="{{ $product->name }}"
-             class="product-img"
-             loading="lazy">
-
-        @php
-            if (isset($wishlistIds)) {
-                $inWishlist = in_array($product->id, (array) $wishlistIds);
-            } elseif (Auth::check()) {
-                $inWishlist = \App\Models\Wishlist::where('user_id', Auth::id())
-                    ->where('product_id', $product->id)
-                    ->exists();
-            } else {
-                $inWishlist = false;
-            }
-        @endphp
-
-        <button class="product-wishlist-btn"
+        <button type="button"
+                class="pe-card__wish {{ $inWishlist ? 'is-active' : '' }}"
                 onclick="event.preventDefault(); event.stopPropagation(); @auth toggleWishlist({{ $product->id }}) @else window.location.href='{{ route('login') }}' @endauth"
-                aria-label="Toggle wishlist">
-            <span class="material-symbols-outlined" style="{{ $inWishlist ? 'color: var(--color-error);' : 'color: var(--color-medium-gray);' }}">
-                {{ $inWishlist ? 'favorite' : 'favorite_border' }}
-            </span>
+                aria-pressed="{{ $inWishlist ? 'true' : 'false' }}"
+                aria-label="Save {{ $product->name }} to wishlist">
+            <span class="material-symbols-outlined" aria-hidden="true">{{ $inWishlist ? 'favorite' : 'favorite_border' }}</span>
         </button>
     </div>
-    <div class="product-info">
-        <div class="product-title">{{ $product->name }}</div>
-        <div class="product-price">
-            @if($product->is_on_sale)
-                <span class="price-sale">{{ money($product->sale_price) }}</span>
-                <span class="price-original">{{ money($product->price) }}</span>
-            @else
-                <span>{{ money($product->price) }}</span>
-            @endif
-        </div>
 
-        @php
-            // Prefer eager-loaded aggregates (scopeWithRatings); fall back to a query
-            // only if this card was rendered without them.
-            $reviewCount = $product->reviews_count ?? $product->approvedReviews()->count();
-            $reviewAvg = (float) ($product->reviews_avg
-                ?? ($reviewCount ? $product->approvedReviews()->avg('rating') : 0));
-        @endphp
-        @if($reviewCount > 0)
-            <div class="product-rating" aria-label="Rated {{ number_format($reviewAvg, 1) }} out of 5 from {{ $reviewCount }} reviews">
-                <span class="product-stars" style="--rating: {{ $reviewAvg }};" aria-hidden="true">★★★★★</span>
-                <span class="product-rating-count">({{ $reviewCount }})</span>
+    <div class="pe-card__body">
+        @if($product->brand)
+            <p class="pe-card__brand">{{ $product->brand }}</p>
+        @endif
+        <h3 class="pe-card__name">
+            <a href="{{ route('product.show', $product->slug) }}" class="pe-card__link">{{ $product->name }}</a>
+        </h3>
+
+        <p class="pe-card__price">
+            @if($product->is_on_sale)
+                <span class="pe-card__now pe-card__now--sale">{{ money($product->sale_price) }}</span>
+                <s class="pe-card__was">{{ money($product->price) }}</s>
+            @else
+                <span class="pe-card__now">{{ money($product->price) }}</span>
+            @endif
+        </p>
+
+        @if($chip || $reviewCount)
+            <div class="pe-card__meta">
+                @if($chip)
+                    <span class="pe-card__chip {{ $chip[1] ? 'pe-card__chip--' . $chip[1] : '' }}">{{ $chip[0] }}</span>
+                @endif
+                @if($reviewCount)
+                    <span class="pe-card__rating" aria-label="Rated {{ number_format($reviewAvg, 1) }} out of 5 from {{ $reviewCount }} reviews">
+                        <span class="material-symbols-outlined" aria-hidden="true">star</span>{{ number_format($reviewAvg, 1) }}
+                        <span class="pe-card__rating-count">({{ $reviewCount }})</span>
+                    </span>
+                @endif
             </div>
         @endif
     </div>
-</a>
+</article>

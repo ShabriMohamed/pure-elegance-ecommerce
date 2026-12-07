@@ -68,6 +68,19 @@ class Product extends Model
             ->withAvg(['approvedReviews as reviews_avg'], 'rating');
     }
 
+    /**
+     * Everything a product card renders, in one eager load: primary image, rating
+     * aggregates and the number of sizes still in stock (`sizes_count`, used for
+     * the "6 sizes" / "Last size" chip). Use this for every product grid or rail.
+     */
+    public function scopeForCard($query)
+    {
+        return $query
+            ->with('primaryImage')
+            ->withRatings()
+            ->withCount(['variants as sizes_count' => fn ($q) => $q->where('is_active', true)->where('stock_quantity', '>', 0)]);
+    }
+
     public function scopeFeatured($query)
     {
         return $query->active()->where('is_featured', true);
@@ -86,6 +99,16 @@ class Product extends Model
     public function getIsOnSaleAttribute(): bool
     {
         return $this->sale_price !== null && $this->sale_price < $this->price;
+    }
+
+    /** Whole-number discount off the list price, or null when not on sale. */
+    public function getDiscountPercentAttribute(): ?int
+    {
+        if (! $this->is_on_sale || (float) $this->price <= 0) {
+            return null;
+        }
+
+        return (int) round((1 - (float) $this->sale_price / (float) $this->price) * 100);
     }
 
     public function getEffectivePriceAttribute(): float

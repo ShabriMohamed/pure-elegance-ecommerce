@@ -19,22 +19,21 @@ class CategoryBrowsingTest extends TestCase
         $leaf = Category::factory()->create(['name' => 'Shirts Leaf', 'parent_id' => $child->id]);
         Product::factory()->create(['category_id' => $leaf->id]);
 
-        // A parent whose entire subtree is empty still gets a tile, but not a link.
+        // A department whose whole subtree is empty gets no tile at all.
         $empty = Category::factory()->create(['name' => 'Empty Section', 'sort_order' => 2]);
+        Category::factory()->create(['name' => 'Empty Child', 'parent_id' => $empty->id]);
 
         $response = $this->get('/');
 
         $response->assertOk();
-        // The 2nd level is the browsable department, so it is what gets tiled —
-        // the top level is only Men / Women / Sale, which the collections strip
-        // higher up the page already covers.
-        $response->assertSee('<div class="shop-cat-name">Clothing Sub</div>', false);
-        $response->assertSee('Men Section');            // rendered as the tile's parent label
-        $response->assertDontSee('Shirts Leaf');        // the 3rd level is not tiled
-        $response->assertSee('<div class="shop-cat-name">Empty Section</div>', false);
-        $response->assertSee('Coming soon');            // empty tile is marked, not linked
-        $response->assertDontSee('/category/' . $empty->slug, false);
-        $response->assertDontSee(' products</div>', false); // counts are no longer shown
+        // The 2nd level is the browsable department, so it is what gets tiled,
+        // labelled with its parent and the product count of its whole subtree.
+        $response->assertSee('<span class="pe-tile__name">Clothing Sub</span>', false);
+        $response->assertSee('Men Section · 1 piece');
+        $response->assertSee('/category/' . $child->slug, false);
+        $response->assertDontSee('<span class="pe-tile__name">Shirts Leaf</span>', false); // the 3rd level is not tiled
+        $response->assertDontSee('<span class="pe-tile__name">Empty Child</span>', false);
+        $response->assertDontSee('<span class="pe-tile__name">Empty Section</span>', false);
     }
 
     public function test_stocked_top_level_category_without_children_is_tiled_itself(): void
@@ -46,7 +45,8 @@ class CategoryBrowsingTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertSee('<div class="shop-cat-name">Standalone Dept</div>', false);
+            ->assertSee('<span class="pe-tile__name">Standalone Dept</span>', false)
+            ->assertSee('/category/' . $flat->slug, false);
     }
 
     public function test_department_tiles_are_labelled_by_parent_so_duplicates_stay_distinct(): void
@@ -63,35 +63,39 @@ class CategoryBrowsingTest extends TestCase
         $response = $this->get('/');
 
         $response->assertOk();
-        $response->assertSee('<span class="pe-category__parent">Men</span>', false);
-        $response->assertSee('<span class="pe-category__parent">Women</span>', false);
+        $response->assertSee('Men · 1 piece');
+        $response->assertSee('Women · 1 piece');
+        $response->assertSee('/category/' . $menClothing->slug, false);
+        $response->assertSee('/category/' . $womenClothing->slug, false);
     }
 
-    public function test_sale_tile_uses_discounted_product_count_and_links_to_sale_page(): void
+    public function test_sale_is_not_tiled_but_the_spotlight_becomes_the_sale_edit(): void
     {
-        // The Sale category never has products assigned; its tile is price-driven.
+        // The Sale category never has products assigned; sale lives in the nav and
+        // the spotlight rail, never as an empty category tile.
         Category::factory()->create(['name' => 'Sale', 'slug' => 'sale', 'sort_order' => 3]);
         $leaf = Category::factory()->create(['name' => 'Some Leaf']);
-        Product::factory()->onSale()->create(['category_id' => $leaf->id]);
+        // Four live discounts are enough to turn the spotlight into the sale edit.
+        Product::factory()->count(4)->onSale()->create(['category_id' => $leaf->id]);
 
         $response = $this->get('/');
 
         $response->assertOk();
-        // The tile itself renders (nav links to /sale exist regardless, so assert on tile markup).
-        $response->assertSee('<div class="shop-cat-name">Sale</div>', false);
-        // And it must not link to the (empty) category page.
+        $response->assertDontSee('<span class="pe-tile__name">Sale</span>', false);
         $response->assertDontSee('/category/sale', false);
+        $response->assertSee('The <em>sale</em> edit', false);
     }
 
-    public function test_sale_tile_shows_coming_soon_when_nothing_is_discounted(): void
+    public function test_spotlight_shows_featured_pieces_when_nothing_is_discounted(): void
     {
         Category::factory()->create(['name' => 'Sale', 'slug' => 'sale']);
         $leaf = Category::factory()->create(['name' => 'Some Leaf']);
-        Product::factory()->create(['category_id' => $leaf->id]); // full price
+        Product::factory()->featured()->create(['category_id' => $leaf->id]); // full price
 
         $this->get('/')->assertOk()
-            ->assertSee('<div class="shop-cat-name">Sale</div>', false)
-            ->assertSee('Coming soon');
+            ->assertDontSee('<span class="pe-tile__name">Sale</span>', false)
+            ->assertDontSee('The <em>sale</em> edit', false)
+            ->assertSee('Featured <em>pieces</em>', false);
     }
 
     public function test_parent_category_page_aggregates_descendant_products(): void

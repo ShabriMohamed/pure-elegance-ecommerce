@@ -20,7 +20,7 @@ class BrandCarouselTest extends TestCase
         $response = $this->get('/');
 
         $response->assertOk();
-        $response->assertSee('Shop by Brand');
+        $response->assertSee('id="brands-title"', false);
         $response->assertSee('Maison Atelier');
         $response->assertSee('Oud Noir');
     }
@@ -30,7 +30,7 @@ class BrandCarouselTest extends TestCase
         $cat = Category::factory()->create();
         Product::factory()->create(['brand' => null, 'category_id' => $cat->id]);
 
-        $this->get('/')->assertOk()->assertDontSee('Shop by Brand');
+        $this->get('/')->assertOk()->assertDontSee('id="brands-title"', false);
     }
 
     public function test_brand_filter_shows_only_that_brands_products(): void
